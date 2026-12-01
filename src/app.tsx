@@ -340,7 +340,8 @@ async function serveDrop(env: Env, object: ObjectInfo, origin: string, source: b
   const drop = toDrop(object);
   const card = await cardFor(env, object, origin);
   const media = mediaOf(drop.name, drop.type);
-  if (!media && isText(drop) && drop.size <= TEXT_PREVIEW_BYTES) {
+  // HTML renders in a frame from the raw route, so the preview size cap only applies to its source view.
+  if (!media && isText(drop) && (drop.size <= TEXT_PREVIEW_BYTES || (HTML_NAME.test(drop.name) && !source))) {
     const body = await env.DROPS.get(object.key);
     const preview = await textPreview(drop, body ? await body.text() : "", source);
     return respond(<DropPage drop={drop} preview={preview} origin={origin} card={card} />);
@@ -700,7 +701,7 @@ async function route(request: Request, env: Env, context: Background) {
     if (!(await isUnlocked(request, env, object)) && !(await admin())) {
       if (isRaw) return new Response("Password required", { status: 401 });
       if (url.searchParams.get("format") === "json") return Response.json({ error: "Password required. Send it in the X-Drop-Password header." }, { status: 401 });
-      return respond(<UnlockPage slug={object.key} />, 401);
+      return respond(<UnlockPage slug={object.key} password={url.searchParams.get("pass") ?? undefined} />, 401);
     }
     if (!isRaw && url.searchParams.has("card-frame")) return serveCardFrame(env, object, url);
     if (!isRaw && url.searchParams.has("card")) return serveCard(env, object, url.origin);

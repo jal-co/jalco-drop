@@ -24,6 +24,8 @@ jalco-drop -d demo                        # delete one
 | `-s SLUG` | Choose the link path instead of a random 10-character one |
 | `-n NAME` | Display name, and the extension that picks highlighting |
 
+To share a protected drop as one link, add the password to it: `https://drop.example.com/<slug>?pass=hunter2` opens the unlock page with the password filled in. Anyone with that link can open the drop, so send the plain link and the password separately when that matters.
+
 Set `JALCO_DROP_URL` and `JALCO_DROP_TOKEN` first. The token can be the admin token or a [named token](/tokens).
 
 ## From the admin page

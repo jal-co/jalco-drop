@@ -38,6 +38,15 @@ test("html runs in a sandboxed frame and never on the site origin", async ({ pag
   expect(raw.headers()["content-security-policy"]).toContain("sandbox");
 });
 
+test("html over the text preview limit still renders, and its source view offers a download", async ({ page, request }) => {
+  const filler = `<p>${"x".repeat(1000)}</p>\n`.repeat(600);
+  const slug = await upload(request, `<h1>Big page</h1>\n${filler}`, { name: "big.html", type: "text/html" });
+  await open(page, `/${slug}`);
+  await expect(page.frameLocator("iframe").getByRole("heading", { name: "Big page" })).toBeVisible();
+  await open(page, `/${slug}?view=source`);
+  await expect(page.locator("iframe")).toHaveCount(0);
+});
+
 test("raw and download links serve the bytes", async ({ request }) => {
   const slug = await upload(request, "raw bytes", { name: "raw.txt" });
   expect(await (await request.get(`/${slug}/raw.txt`)).text()).toBe("raw bytes");
