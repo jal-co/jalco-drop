@@ -10,7 +10,12 @@ const ENTITIES = new Map([["amp", "&"], ["lt", "<"], ["gt", ">"], ["quot", '"'],
 
 const decodeXml = (value: string) => value.replace(XML_ENTITY, (match, name: string) => ENTITIES.get(name) ?? match);
 const tag = (xml: string, name: string) => xml.match(new RegExp(`<${name}>([\\s\\S]*?)</${name}>`))?.[1];
-const encodeKey = (key: string) => key.split("/").map(encodeURIComponent).join("/");
+// URL parsing collapses . and .. segments, which would let a key address another bucket.
+function encodeKey(key: string) {
+  const segments = key.split("/");
+  if (segments.some((segment) => segment === "." || segment === "..")) throw new Error(`Invalid storage key: ${key}`);
+  return segments.map(encodeURIComponent).join("/");
+}
 const toHeaderName = (field: string) => field.replace(/[A-Z]/g, (letter) => `-${letter.toLowerCase()}`);
 const fromHeaderName = (header: string) => header.replace(/-([a-z])/g, (_match, letter: string) => letter.toUpperCase());
 

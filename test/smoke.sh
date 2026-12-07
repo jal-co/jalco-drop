@@ -167,6 +167,8 @@ check "deleted drop is gone" 404 "$(status "$zip_url")"
 wait_for_rate_limit_window
 settings() { curl -s -o /dev/null -w '%{http_code}' -b "$work/admin" -H "Origin: $JALCO_DROP_URL" "$@" "$JALCO_DROP_URL/admin/settings"; }
 check "settings save" 303 "$(settings -d name=Smoke%20Drop -d owner=Robin -d accent=%2312ab34 -d theme=vesper -d home=https://example.com/)"
+check "settings are not a drop" 404 "$(status "$JALCO_DROP_URL/config%2Fsettings.json")"
+check "settings have no raw route" 404 "$(status "$JALCO_DROP_URL/config%2Fsettings.json/config%2Fsettings.json")"
 check "settings apply without a redeploy" yes "$(curl -s "$JALCO_DROP_URL/nope" | contains 'Smoke Drop')"
 check "accent applies" yes "$(curl -s "$JALCO_DROP_URL/nope" | contains '--marker:#12ab34')"
 check "home redirect applies" "https://example.com/" "$(curl -s -o /dev/null -w '%{redirect_url}' "$JALCO_DROP_URL/")"
@@ -191,6 +193,16 @@ check "grokbot cannot list drops" 401 "$(status -H "Authorization: Bearer $bot_t
 check "grokbot cannot delete drops" 401 "$(status -X DELETE -H "Authorization: Bearer $bot_token" "$JALCO_DROP_URL/api/items/${bot_url##*/}")"
 avatar_src="$(curl -s "$bot_url" | grep -o '/avatars/[0-9a-f]*' | head -1)"
 check "uploader avatar is served" "200 image/png" "$(curl -s -o /dev/null -w '%{http_code} %{content_type}' "$JALCO_DROP_URL$avatar_src")"
+avatar_id="${avatar_src##*/}"
+check "token records are not drops" 404 "$(status "$JALCO_DROP_URL/tokens%2F$avatar_id")"
+check "internal keys have no raw route" 404 "$(status "$JALCO_DROP_URL/avatars%2F$avatar_id/avatars%2F$avatar_id")"
+check "api cannot delete internal keys" 404 "$(status -X DELETE -H "Authorization: Bearer $JALCO_DROP_TOKEN" "$JALCO_DROP_URL/api/items/avatars%2F$avatar_id")"
+check "admin cannot delete internal keys" 404 "$(status -b "$work/admin" -H "Origin: $JALCO_DROP_URL" -X POST "$JALCO_DROP_URL/admin/delete/tokens%2F$avatar_id")"
+# The Node server decodes paths for static files before the app sees them.
+if [[ "$target" == worker ]]; then
+check "malformed paths are not found" 404 "$(status "$JALCO_DROP_URL/%E0%A4%A")"
+fi
+check "internal keys survive" 200 "$(status "$JALCO_DROP_URL$avatar_src")"
 list_token="$(new_token -F name=Lister -F permissions=list)"
 check "a list token can list" 200 "$(status -H "Authorization: Bearer $list_token" "$JALCO_DROP_URL/api/items")"
 check "a list token cannot upload" 401 "$(printf x | curl -s -o /dev/null -w '%{http_code}' -X POST -H "Authorization: Bearer $list_token" --data-binary @- "$JALCO_DROP_URL/api/items?name=x.txt")"

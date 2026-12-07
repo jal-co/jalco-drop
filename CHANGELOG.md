@@ -7,6 +7,10 @@ All notable changes to jalco-drop. Versions follow [semantic versioning](https:/
 - HTML drops of any size open as the rendered page. Over 512 KB they used to show a download page; only their source view keeps that limit.
 - Adding `?pass=<password>` to a password-protected link fills in the password on the unlock page, so one link is enough to open it.
 - The docs have a page for each file type: what it opens as, how to upload it, and its limits.
+- Fixed: a drop link with an encoded slash, such as `/config%2Fsettings.json`, could read stored settings, token records and avatars, and a token with delete permission could delete them. Drop paths must now be a valid slug, and anything else is not found.
+- Fixed: with `STORAGE=s3`, a key containing `..` could reach another bucket on the same endpoint. The S3 store now refuses keys with `.` or `..` segments.
+- A zip entry preview stops reading after 512 KB, even when the zip understates the entry's size.
+- Raw downloads are sent as `application/octet-stream` instead of the type given at upload.
 
 ## 1.5.0 (2026-11-11)
 

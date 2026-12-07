@@ -52,7 +52,7 @@
     "deploy": "wrangler deploy -c $(test -f wrangler.local.jsonc && echo wrangler.local.jsonc || echo wrangler.jsonc)",
     "typecheck": "tsc --noEmit && tsc --noEmit -p tsconfig.node.json",
     "pretest": "npm run build",
-    "test": "bash test/smoke.sh",
+    "test": "node --test test/*.test.mjs && bash test/smoke.sh",
     "setup": "node scripts/setup.mjs",
     "build:node": "npm run build && esbuild src/node.ts --bundle --alias:shiki/langs=./src/platform/shiki-langs.ts --platform=node --target=node22 --format=esm --outfile=dist/server.mjs --jsx=automatic --external:puppeteer-core --define:process.env.NODE_ENV='\"production\"' --banner:js=\"import { createRequire } from 'node:module'; const require = createRequire(import.meta.url);\"",
     "start": "node dist/server.mjs",

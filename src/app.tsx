@@ -91,6 +91,20 @@ function parseExpiry(value: string | null) {
   return Date.now() + Number(match[1]) * (match[2] === "h" ? 3_600_000 : 86_400_000);
 }
 
+function decodeSegment(segment: string) {
+  try {
+    return decodeURIComponent(segment);
+  } catch {
+    return null;
+  }
+}
+
+// Paths match before decoding, so %2F would otherwise reach internal keys such as tokens/ and config/.
+function slugFromPath(segment: string) {
+  const slug = decodeSegment(segment);
+  return slug !== null && SLUG_PATTERN.test(slug) ? slug : null;
+}
+
 function randomSlug() {
   return Array.from(crypto.getRandomValues(new Uint8Array(RANDOM_SLUG_LENGTH)), (byte) => RANDOM_ALPHABET[byte % RANDOM_ALPHABET.length]).join("");
 }
@@ -314,7 +328,7 @@ async function serveRaw(env: Env, object: ObjectInfo, request: Request, download
     });
   }
   const inline = !download && isText(drop);
-  const type = inline ? "text/plain; charset=utf-8" : drop.type || "application/octet-stream";
+  const type = inline ? "text/plain; charset=utf-8" : "application/octet-stream";
   return new Response(body.body, {
     headers: {
       "content-type": type,
@@ -501,10 +515,26 @@ async function entryPreview(env: Env, object: ObjectInfo, entry: ZipEntry): Prom
   const hasFormat = textFormatsFor(entry.path).length > 0;
   if (!hasFormat && !isTextName(entry.path) && extension) return { kind: "note", text: "No preview for this file." };
   if (entry.size > TEXT_PREVIEW_BYTES) return { kind: "note", text: "This file is too large to preview." };
-  const text = await new Response(await openEntry(env.DROPS, object.key, entry)).text();
+  const text = await readCapped(await openEntry(env.DROPS, object.key, entry), TEXT_PREVIEW_BYTES);
   const view = hasFormat ? await renderText(entry.path, text, { name: entry.path.split("/").pop() ?? entry.path, renderHref: `${rawHref}&render=1`, surface: "drawer" }) : null;
   if (view) return { kind: "rendered", body: view.body };
   return { kind: "code", html: (await highlight(entry.path, text)).html };
+}
+
+// The zip's declared entry size is untrusted, so stop decompressing once the preview has enough bytes.
+async function readCapped(stream: ReadableStream<Uint8Array>, limit: number) {
+  const reader = stream.getReader();
+  const bytes = new Uint8Array(limit);
+  let length = 0;
+  while (length < limit) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    const chunk = value.subarray(0, limit - length);
+    bytes.set(chunk, length);
+    length += chunk.byteLength;
+  }
+  await reader.cancel();
+  return new TextDecoder().decode(bytes.subarray(0, length));
 }
 
 async function serveEntryPreview(env: Env, object: ObjectInfo, entry: ZipEntry) {
@@ -644,7 +674,9 @@ async function route(request: Request, env: Env, context: Background) {
   const deleteMatch = /^\/admin\/delete\/([^/]+)$/.exec(pathname);
   if (deleteMatch && method === "POST") {
     if (!(await admin())) throw new HttpError(401, "Sign in first.");
-    await removeDrop(env, decodeURIComponent(deleteMatch[1]));
+    const slug = slugFromPath(deleteMatch[1]);
+    if (!slug) throw new HttpError(404, "Not found.");
+    await removeDrop(env, slug);
     return redirect("/admin");
   }
 
@@ -667,7 +699,9 @@ async function route(request: Request, env: Env, context: Background) {
   const apiItem = /^\/api\/items\/([^/]+)$/.exec(pathname);
   if (apiItem && method === "DELETE") {
     if (!allows(await apiToken(request, env, context), "delete") && !(await admin())) throw new HttpError(401, "Missing or wrong token.");
-    await removeDrop(env, decodeURIComponent(apiItem[1]));
+    const slug = slugFromPath(apiItem[1]);
+    if (!slug) throw new HttpError(404, "Not found.");
+    await removeDrop(env, slug);
     return new Response(null, { status: 204 });
   }
 
@@ -685,9 +719,10 @@ async function route(request: Request, env: Env, context: Background) {
 
   const dropMatch = /^\/([^/]+)(?:\/([^/]+))?$/.exec(pathname);
   if (dropMatch && (method === "GET" || method === "HEAD" || (method === "POST" && !dropMatch[2]))) {
-    const object = await findDrop(env, decodeURIComponent(dropMatch[1]));
+    const slug = slugFromPath(dropMatch[1]);
+    const object = slug && (await findDrop(env, slug));
     const isRaw = Boolean(dropMatch[2]);
-    if (!object || (isRaw && decodeURIComponent(dropMatch[2]) !== toDrop(object).name)) return respond(<NotFoundPage />, 404);
+    if (!object || (isRaw && decodeSegment(dropMatch[2]) !== toDrop(object).name)) return respond(<NotFoundPage />, 404);
 
     if (method === "POST") {
       const password = String((await request.formData()).get("password") ?? "");
