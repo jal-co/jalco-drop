@@ -4,6 +4,8 @@ All notable changes to jalco-drop. Versions follow [semantic versioning](https:/
 
 ## Unreleased
 
+## 1.6.0 (2026-12-08)
+
 - HTML drops of any size open as the rendered page. Over 512 KB they used to show a download page; only their source view keeps that limit.
 - Adding `?pass=<password>` to a password-protected link fills in the password on the unlock page, so one link is enough to open it.
 - The docs have a page for each file type: what it opens as, how to upload it, and its limits.
